@@ -7,19 +7,24 @@ if (!exists("offenders")) {
   source(here::here("data-raw", "readabs.R"))
 }
 
-# Offenders Table 2: offenders by principal offence and sex, Australia.
+# "Principal offence by sex" tables ------------------------------------------
+
+# Tables 7-14 (one per state or territory) share the layout of Table 2.
 # Rows 1-2 are the measure (Number / Offender rate) and financial-year
 # headers; each sex block starts with a row holding only the sex label in x2,
-# followed by one row per ANZSOC division plus a total. Footnote markers have
-# already been removed by read_crime_table(); the notes are carried over with
-# their locations translated to the tidy columns.
-tidy_offenders_table2 <- function(raw) {
+# followed by one row per ANZSOC division (plus "Fare evasion" in some
+# states) and a total. "np" (not published) cells become NA. Footnote markers
+# have already been removed by read_crime_table(); the notes are translated
+# to the tidy columns.
+tidy_offence_by_sex <- function(raw) {
   measure <- tidyr::fill(
     tibble::tibble(m = unlist(raw[1, -1])),
     m
   )$m
   measure <- ifelse(grepl("^Number", measure), "number", "rate")
-  year <- unlist(raw[2, -1])
+  # first year of the financial year, e.g. "2008–09" -> 2008. Converted
+  # before pivoting, as some headers use a hyphen rather than an en-dash.
+  year <- substr(unlist(raw[2, -1]), 1, 4)
   names(raw) <- c("offence", paste(measure, year, sep = "_"))
 
   body <- raw[-(1:2), ]
@@ -42,30 +47,24 @@ tidy_offenders_table2 <- function(raw) {
       ),
       offence = sub("^[0-9]{2} ", "", offence),
       sex = factor(sex, levels = c("Males", "Females", "Persons")),
-      # first year of the financial year, e.g. "2008–09" -> 2008
-      year = as.integer(substr(year, 1, 4)),
-      number = as.integer(number),
-      rate = round(as.numeric(rate), 1)
+      year = as.integer(year),
+      number = as.integer(dplyr::na_if(number, "np")),
+      rate = round(as.numeric(dplyr::na_if(rate, "np")), 1)
     ) |>
-    dplyr::select(year, sex, division, offence, number, rate) |>
-    dplyr::arrange(sex, division, year)
+    dplyr::select(year, sex, division, offence, number, rate)
 
-  abs_table(
-    tidy,
-    title = raw@title,
-    source = raw@source,
-    notes = tidy_offenders_table2_notes(raw@notes)
-  )
+  list(data = tidy, notes = tidy_offence_by_sex_notes(raw@notes))
 }
 
-# Note locations in the raw Table 2 are header paths ("Offender rate /
-# 2016–17"), row labels ("04 Dangerous or negligent acts ...", "Total") and
-# sex block labels ("Persons"). Translate them to tidy column names and row
+# Note locations in the raw tables are header paths ("Offender rate /
+# 2016–17"), row labels ("04 Dangerous/negligent acts", "Total") and sex
+# block labels ("Persons"). Translate them to tidy column names and row
 # conditions.
-tidy_offenders_table2_notes <- function(notes) {
+tidy_offence_by_sex_notes <- function(notes) {
+  year_header <- " / ([0-9]{4})[–-][0-9]{2}$"
   year <- ifelse(
-    grepl(" / [0-9]{4}–[0-9]{2}$", notes$column),
-    sub("^.* / ([0-9]{4})–[0-9]{2}$", "\\1", notes$column),
+    grepl(year_header, notes$column),
+    sub(paste0("^.*", year_header), "\\1", notes$column),
     NA
   )
   tidy <- notes |>
@@ -83,23 +82,83 @@ tidy_offenders_table2_notes <- function(notes) {
     )
   untranslated <- tidy$scope != "table" & is.na(tidy$new_row) & is.na(tidy$new_column)
   if (any(untranslated)) {
-    stop("Untranslated note locations in Table 2: ", toString(unique(tidy$id[untranslated])))
+    stop("Untranslated note locations: ", toString(unique(tidy$id[untranslated])))
   }
   tidy |>
-    dplyr::mutate(
-      row = new_row,
-      column = new_column,
-      scope = dplyr::case_when(
-        !is.na(row) & !is.na(column) ~ "cell",
-        !is.na(row) ~ "row",
-        !is.na(column) ~ "column",
-        .default = "table"
-      )
-    ) |>
+    dplyr::mutate(row = new_row, column = new_column) |>
     dplyr::select(id, text, scope, row, column) |>
     dplyr::distinct()
 }
 
-offenders <- tidy_offenders_table2(offenders[["Table 2"]])
+# Scope from the tidy row condition and column
+note_scope <- function(row, column) {
+  dplyr::case_when(
+    !is.na(row) & !is.na(column) ~ "cell",
+    !is.na(row) ~ "row",
+    !is.na(column) ~ "column",
+    .default = "table"
+  )
+}
 
-usethis::use_data(offenders, overwrite = TRUE)
+# Stack the state tables ------------------------------------------------------
+
+# Notes found (with the same text and location) in every state table are kept
+# once; the rest are restricted to their state by adding `state == "..."` to
+# the row condition. Footnote letters differ between tables, so a merged note
+# keeps its id only if it is the same in all of them.
+tidy_offenders_by_state <- function(tables, states) {
+  tidied <- purrr::map(tables, tidy_offence_by_sex)
+  data <- purrr::map2(tidied, states, \(t, s) dplyr::mutate(t$data, state = s)) |>
+    dplyr::bind_rows() |>
+    dplyr::mutate(state = factor(state, levels = states)) |>
+    dplyr::select(year, state, sex, division, offence, number, rate) |>
+    dplyr::arrange(state, sex, division, offence, year)
+  stopifnot(!anyDuplicated(data[c("year", "state", "sex", "offence")]))
+
+  notes <- purrr::map2(tidied, states, \(t, s) dplyr::mutate(t$notes, state = s)) |>
+    dplyr::bind_rows() |>
+    dplyr::mutate(
+      common = dplyr::n_distinct(state) == length(states),
+      id = if (dplyr::n_distinct(id) == 1) id else NA_character_,
+      .by = c(text, row, column)
+    )
+  common <- notes |>
+    dplyr::filter(common) |>
+    dplyr::distinct(id, text, row, column)
+  specific <- notes |>
+    dplyr::filter(!common) |>
+    dplyr::mutate(
+      state_cond = sprintf('state == "%s"', state),
+      row = dplyr::if_else(is.na(row), state_cond, paste(state_cond, "&", row))
+    ) |>
+    dplyr::select(id, text, row, column)
+  notes <- dplyr::bind_rows(common, specific) |>
+    dplyr::mutate(scope = note_scope(row, column)) |>
+    dplyr::select(id, text, scope, row, column)
+
+  abs_table(
+    data,
+    title = "Tables 7-14 Offenders, Principal offence by sex, states and territories, 2008–09 to 2024–25",
+    source = tables[[1]]@source,
+    notes = notes
+  )
+}
+
+states <- c(
+  "New South Wales",
+  "Victoria",
+  "Queensland",
+  "South Australia",
+  "Western Australia",
+  "Tasmania",
+  "Northern Territory",
+  "Australian Capital Territory"
+)
+state_tables <- offenders[paste("Table", 7:14)]
+stopifnot(purrr::map_lgl(seq_along(states), \(i) grepl(states[i], state_tables[[i]]@title)))
+
+# Save as `offenders`; local() avoids overwriting the raw `offenders` list
+local({
+  offenders <- tidy_offenders_by_state(state_tables, states)
+  usethis::use_data(offenders, overwrite = TRUE)
+})
