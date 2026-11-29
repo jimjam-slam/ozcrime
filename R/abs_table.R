@@ -45,6 +45,13 @@ empty_notes <- function() {
 #' @return An object of class `ozcrime::abs_table`, which is also a tibble.
 #'   Its properties are accessed with `@`, e.g. `x@title`, or with
 #'   [show_notes()].
+#'
+#' @section Printing:
+#' An `abs_table` prints as its title followed by the tibble. With
+#' `print(x, show_notes = TRUE)`, footnote markers are added where they
+#' apply: to the title (whole table), to column names (whole columns), and
+#' in an extra `notes` column for rows and cells. The footnotes are listed
+#' below the table.
 #' @export
 abs_table <- S7::new_class(
   "abs_table",
@@ -105,10 +112,63 @@ S7::method(show_notes, abs_table) <- function(x, ...) {
   x@notes
 }
 
-S7::method(print, abs_table) <- function(x, ...) {
-  if (!is.na(x@title)) {
-    cat(x@title, "\n", sep = "")
+S7::method(print, abs_table) <- function(x, ..., show_notes = FALSE) {
+  data <- tibble::new_tibble(unclass(x)[names(x)])
+  notes <- x@notes
+  title <- x@title
+  if (show_notes && nrow(notes) > 0) {
+    title <- paste0(title, markers(notes$id[notes$scope == "table"]))
+    data <- add_markers(data, notes)
   }
-  print(tibble::new_tibble(unclass(x)[names(x)]), ...)
+  if (!is.na(x@title)) {
+    cat(title, "\n", sep = "")
+  }
+  print(data, ...)
+  if (show_notes && nrow(notes) > 0) {
+    notes <- notes[!duplicated(notes[c("id", "text")]), ]
+    label <- ifelse(is.na(notes$id), "", paste0("(", notes$id, ") "))
+    cat("\n")
+    for (i in seq_len(nrow(notes))) {
+      cat(strwrap(paste0(label[i], notes$text[i]), exdent = 4), sep = "\n")
+    }
+  }
   invisible(x)
+}
+
+# "(a)(b)" from c("a", "b"), ignoring missing and repeated ids
+markers <- function(id) {
+  id <- unique(id[!is.na(id)])
+  paste0(if (length(id) > 0) "(", id, if (length(id) > 0) ")", collapse = "")
+}
+
+# Add markers to the names of columns with column-wide notes, and a `notes`
+# column with the markers of notes on rows and cells. Notes whose row
+# condition or column no longer exists (e.g. after select()) are skipped.
+add_markers <- function(data, notes) {
+  notes <- notes[!is.na(notes$id), ]
+  on_rows <- notes[!is.na(notes$row) & notes$scope != "table", ]
+  on_rows <- on_rows[is.na(on_rows$column) | on_rows$column %in% names(data), ]
+  row_ids <- vector("list", nrow(data))
+  for (i in seq_len(nrow(on_rows))) {
+    hit <- tryCatch(
+      eval(str2lang(on_rows$row[i]), data, baseenv()),
+      error = function(e) NULL
+    )
+    if (is.logical(hit) && length(hit) == nrow(data)) {
+      hit <- which(hit)
+      row_ids[hit] <- lapply(row_ids[hit], c, on_rows$id[i])
+    }
+  }
+  on_cols <- notes[notes$scope == "column" & notes$column %in% names(data), ]
+  new_names <- names(data)
+  for (col in unique(on_cols$column)) {
+    j <- match(col, names(data))
+    new_names[j] <- paste0(col, markers(on_cols$id[on_cols$column == col]))
+  }
+  names(data) <- new_names
+  if (any(lengths(row_ids) > 0)) {
+    data[[if ("notes" %in% names(data)) ".notes" else "notes"]] <-
+      vapply(row_ids, markers, character(1))
+  }
+  data
 }

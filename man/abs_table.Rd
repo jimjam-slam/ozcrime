@@ -43,3 +43,12 @@ its source and its footnotes. Footnotes keep the location of their
 markers in the original table, so it is clear which rows and columns
 each one applies to.
 }
+\section{Printing}{
+
+An \code{abs_table} prints as its title followed by the tibble. With
+\code{print(x, show_notes = TRUE)}, footnote markers are added where they
+apply: to the title (whole table), to column names (whole columns), and
+in an extra \code{notes} column for rows and cells. The footnotes are listed
+below the table.
+}
+

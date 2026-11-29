@@ -55,6 +55,35 @@ test_that("print shows title but not notes", {
   expect_false(any(grepl("Rates revised|General note", out)))
 })
 
+test_that("print with show_notes = TRUE shows markers and footnotes", {
+  x <- example_table()
+  x@notes <- rbind(
+    x@notes,
+    tibble::tibble(
+      id = c("b", "c"),
+      text = c("Groups abbreviated.", "Title note."),
+      scope = c("column", "table"),
+      row = NA,
+      column = c("g", NA)
+    )
+  )
+  out <- capture.output(print(x, show_notes = TRUE))
+  expect_match(out[1], "Table 1 Example(c)", fixed = TRUE)
+  expect_true(any(grepl("`g(b)`", out, fixed = TRUE)))
+  # cell note (a) applies to the row with g == "b" only
+  expect_match(grep("^2 ", out, value = TRUE), "(a)", fixed = TRUE)
+  expect_no_match(grep("^1 ", out, value = TRUE), "(a)", fixed = TRUE)
+  expect_true("General note." %in% out)
+  expect_true("(a) Rates revised." %in% out)
+  expect_true("(c) Title note." %in% out)
+})
+
+test_that("show_notes markers skip notes on dropped columns", {
+  out <- capture.output(print(dplyr::select(example_table(), g), show_notes = TRUE))
+  expect_false(any(grepl("notes", out[2:3])))
+  expect_true("(a) Rates revised." %in% out)
+})
+
 test_that("offenders notes point at existing rows and columns", {
   n <- show_notes(offenders)
   expect_true(all(n$column[!is.na(n$column)] %in% names(offenders)))
