@@ -35,8 +35,10 @@ download_release <- function(catalogue, path) {
 # "Principal offence(b)(c)" or "Sexual assault (l)". Only letters that have a
 # footnote in the same table count as markers.
 
+marker_id <- "[a-z]{1,2}"
+
 find_markers <- function(x, ids) {
-  found <- regmatches(x, gregexpr("\\([a-z]{1,2}\\)", x))
+  found <- regmatches(x, gregexpr(paste0("\\(", marker_id, "\\)"), x))
   lapply(found, \(m) intersect(gsub("[()]", "", m), ids))
 }
 
@@ -52,19 +54,13 @@ strip_markers <- function(x, ids) {
 # " / ", e.g. "Offender rate / 2016–17". Group labels are in the first cell
 # of merged ranges, so they are filled to the right.
 header_paths <- function(header) {
-  if (nrow(header) > 1) {
-    for (i in seq_len(nrow(header) - 1)) {
-      filled <- header[i, ]
-      for (j in seq_along(filled)[-1]) {
-        if (is.na(filled[j])) filled[j] <- filled[j - 1]
-      }
-      header[i, ] <- filled
-    }
+  for (i in seq_len(nrow(header) - 1)) {
+    header[i, ] <- vctrs::vec_fill_missing(header[i, ])
   }
   paths <- header
   for (i in seq_len(nrow(header))) {
     paths[i, ] <- apply(header[seq_len(i), , drop = FALSE], 2, \(v) {
-      paste(v[!is.na(v)], collapse = " / ")
+      paste(na.omit(v), collapse = " / ")
     })
   }
   paths
@@ -86,24 +82,24 @@ locate_markers <- function(m, title, ids) {
     c <- col(m)[k]
     label <- labels[r, c]
     loc <- if (r <= stub) {
-      list("column", NA, if (c == 1) label else paths[r, c - 1])
+      c("column", NA, if (c == 1) label else paths[r, c - 1])
     } else if (sum(!is.na(m[r, ])) == 1) {
-      list("block", label, NA)
+      c("block", label, NA)
     } else if (c == 1) {
-      list("row", label, NA)
+      c("row", label, NA)
     } else {
-      list("cell", labels[r, 1], paths[stub, c - 1])
+      c("cell", labels[r, 1], paths[stub, c - 1])
     }
     tibble::tibble(
       id = markers[[k]],
-      scope = loc[[1]],
-      row = as.character(loc[[2]]),
-      column = as.character(loc[[3]])
+      scope = loc[1],
+      row = loc[2],
+      column = loc[3]
     )
   })
   title_ids <- find_markers(title, ids)[[1]]
   dplyr::bind_rows(
-    tibble::tibble(id = title_ids, scope = rep("table", length(title_ids))),
+    tibble::tibble(id = title_ids, scope = "table"),
     locs
   )
 }
@@ -147,15 +143,17 @@ read_crime_table <- function(file, sheet) {
   footer <- footer[!is.na(footer) & footer != "Footnotes"]
   m <- m[seq_len(last), , drop = FALSE]
 
-  labelled <- grepl("^\\([a-z]{1,2}\\)", footer)
+  lead <- paste0("^\\((", marker_id, ")\\)")
+  labelled <- grepl(lead, footer)
   footnotes <- tibble::tibble(
-    id = ifelse(labelled, sub("^\\(([a-z]{1,2})\\).*", "\\1", footer), NA),
-    text = trimws(sub("^\\([a-z]{1,2}\\)", "", footer))
+    id = ifelse(labelled, sub(paste0(lead, ".*"), "\\1", footer), NA),
+    text = trimws(sub(lead, "", footer))
   )
-  ids <- unique(footnotes$id[labelled])
+  marked <- footnotes$id[labelled]
+  ids <- unique(marked)
   # The ABS sometimes reuses a letter (e.g. two "(c)" footnotes in offenders
   # Table 35); both texts are then attached to every marker with that letter.
-  dups <- unique(footnotes$id[labelled][duplicated(footnotes$id[labelled])])
+  dups <- unique(marked[duplicated(marked)])
   if (length(dups) > 0) {
     warning(
       basename(file), " ", sheet, ": footnote ids used more than once: ",
