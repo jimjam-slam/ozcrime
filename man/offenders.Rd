@@ -65,4 +65,12 @@ show_notes(offenders)
 aus <- subset(offenders, sex == "Persons" & offence == "Total")
 aggregate(number ~ year, data = aus, FUN = sum)
 }
+\seealso{
+\code{\link[=show_notes]{show_notes()}} for the footnotes, and \link{abs_table} for the class.
+
+Other offenders datasets:
+\code{\link{offenders_age}},
+\code{\link{offenders_age_offence}}
+}
+\concept{offenders datasets}
 \keyword{datasets}

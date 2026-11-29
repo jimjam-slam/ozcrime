@@ -43,6 +43,9 @@
 #' `print(offenders, show_notes = TRUE)` to see the markers in the data.
 #' Several record breaks in series for individual states.
 #'
+#' @seealso [show_notes()] for the footnotes, and [abs_table] for the class.
+#' @family offenders datasets
+#'
 #' @source Australian Bureau of Statistics, *Recorded Crime - Offenders,
 #'   2024-25*, Tables 7-14 (data cube "2. Offenders, states and
 #'   territories").

@@ -21,3 +21,6 @@ Footnotes of an ABS table
 \examples{
 show_notes(offenders)
 }
+\seealso{
+\link{abs_table} for the class and its print method.
+}

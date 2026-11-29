@@ -85,7 +85,7 @@ test_that("show_notes markers skip notes on dropped columns", {
 })
 
 test_that("dataset notes point at existing rows and columns", {
-  for (d in list(offenders, offenders_age)) {
+  for (d in list(offenders, offenders_age, offenders_age_offence)) {
     n <- show_notes(d)
     expect_true(all(n$column[!is.na(n$column)] %in% names(d)))
     for (cond in n$row[!is.na(n$row)]) {

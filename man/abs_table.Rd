@@ -52,3 +52,6 @@ in an extra \code{notes} column for rows and cells. The footnotes are listed
 below the table.
 }
 
+\seealso{
+\code{\link[=show_notes]{show_notes()}} to extract the footnotes.
+}

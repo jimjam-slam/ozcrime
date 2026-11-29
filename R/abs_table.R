@@ -46,6 +46,8 @@ empty_notes <- function() {
 #'   Its properties are accessed with `@`, e.g. `x@title`, or with
 #'   [show_notes()].
 #'
+#' @seealso [show_notes()] to extract the footnotes.
+#'
 #' @section Printing:
 #' An `abs_table` prints as its title followed by the tibble. With
 #' `print(x, show_notes = TRUE)`, footnote markers are added where they
@@ -103,6 +105,7 @@ abs_table <- S7::new_class(
 #' @param ... Not used.
 #' @return A tibble of footnotes with columns `id`, `text`, `scope`, `row`
 #'   and `column`; see [abs_table()].
+#' @seealso [abs_table] for the class and its print method.
 #' @examples
 #' show_notes(offenders)
 #' @export

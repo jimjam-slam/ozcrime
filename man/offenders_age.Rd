@@ -51,4 +51,12 @@ offenders_age
 show_notes(offenders_age)
 subset(offenders_age, sex == "Persons" & year == 2024)
 }
+\seealso{
+\code{\link[=show_notes]{show_notes()}} for the footnotes, and \link{abs_table} for the class.
+
+Other offenders datasets:
+\code{\link{offenders}},
+\code{\link{offenders_age_offence}}
+}
+\concept{offenders datasets}
 \keyword{datasets}
