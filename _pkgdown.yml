@@ -3,8 +3,8 @@ template:
   bootstrap: 5
   light-switch: true
   bslib:
-    navbar-light-bg: "#c9bab1"
-    navbar-dark-bg: "#473d37"
+    navbar-light-bg: "#ded9d0"
+    navbar-dark-bg: "#2b2824"
     navbar-dark-color: "#ffffff"
     link-color: "#212430"
     base_font: {google: "IBM Plex Sans"}
