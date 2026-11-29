@@ -84,11 +84,13 @@ test_that("show_notes markers skip notes on dropped columns", {
   expect_true("(a) Rates revised." %in% out)
 })
 
-test_that("offenders notes point at existing rows and columns", {
-  n <- show_notes(offenders)
-  expect_true(all(n$column[!is.na(n$column)] %in% names(offenders)))
-  for (cond in n$row[!is.na(n$row)]) {
-    hits <- with(offenders, eval(str2lang(cond)))
-    expect_gt(sum(hits), 0, label = cond)
+test_that("dataset notes point at existing rows and columns", {
+  for (d in list(offenders, offenders_age)) {
+    n <- show_notes(d)
+    expect_true(all(n$column[!is.na(n$column)] %in% names(d)))
+    for (cond in n$row[!is.na(n$row)]) {
+      hits <- with(d, eval(str2lang(cond)))
+      expect_gt(sum(hits), 0, label = cond)
+    }
   }
 })

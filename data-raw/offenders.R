@@ -7,16 +7,18 @@ if (!exists("offenders")) {
   source(here::here("data-raw", "readabs.R"))
 }
 
-# "Principal offence by sex" tables ------------------------------------------
+# "... by sex" tables ---------------------------------------------------------
 
-# Tables 7-14 (one per state or territory) share the layout of Table 2.
-# Rows 1-2 are the measure (Number / Offender rate) and financial-year
-# headers; each sex block starts with a row holding only the sex label in x2,
-# followed by one row per ANZSOC division (plus "Fare evasion" in some
-# states) and a total. "np" (not published) cells become NA. Footnote markers
-# have already been removed by read_crime_table(); the notes are translated
-# to the tidy columns.
-tidy_offence_by_sex <- function(raw) {
+# Tables 2, 5 and 7-14 share a layout. Rows 1-2 are the measure (Number /
+# Offender rate) and financial-year headers; each sex block starts with a row
+# holding only the sex label in x2, followed by one row per category of the
+# row variable (principal offence or age) and a total. "np" (not published)
+# and "na" (not applicable) cells become NA. Footnote markers have already
+# been removed by read_crime_table().
+#
+# Returns the long data, with the row labels in column `stub` and passed
+# through `relabel()`, and the notes translated to the tidy columns.
+tidy_by_sex <- function(raw, stub, header, relabel = identity) {
   measure <- tidyr::fill(
     tibble::tibble(m = unlist(raw[1, -1])),
     m
@@ -25,42 +27,42 @@ tidy_offence_by_sex <- function(raw) {
   # first year of the financial year, e.g. "2008–09" -> 2008. Converted
   # before pivoting, as some headers use a hyphen rather than an en-dash.
   year <- substr(unlist(raw[2, -1]), 1, 4)
-  names(raw) <- c("offence", paste(measure, year, sep = "_"))
+  names(raw) <- c("label", paste(measure, year, sep = "_"))
 
   body <- raw[-(1:2), ]
-  body <- body[seq_len(grep("^Total", body$offence) |> max()), ]
-  is_sex <- is.na(body$offence)
+  body <- body[seq_len(grep("^Total", body$label) |> max()), ]
+  is_sex <- is.na(body$label)
   body$sex <- ifelse(is_sex, body[[2]], NA)
   body <- tidyr::fill(body, sex)[!is_sex, ]
 
-  tidy <- body |>
+  data <- body |>
     tidyr::pivot_longer(
-      -c(sex, offence),
+      -c(sex, label),
       names_to = c(".value", "year"),
       names_sep = "_"
     ) |>
     dplyr::mutate(
-      division = dplyr::if_else(
-        grepl("^[0-9]{2} ", offence),
-        substr(offence, 1, 2),
-        NA_character_
-      ),
-      offence = sub("^[0-9]{2} ", "", offence),
+      label = relabel(label),
       sex = factor(sex, levels = c("Males", "Females", "Persons")),
       year = as.integer(year),
-      number = as.integer(dplyr::na_if(number, "np")),
-      rate = round(as.numeric(dplyr::na_if(rate, "np")), 1)
+      number = as.integer(symbol_to_na(number)),
+      rate = round(as.numeric(symbol_to_na(rate)), 1)
     ) |>
-    dplyr::select(year, sex, division, offence, number, rate)
+    dplyr::rename("{stub}" := label)
 
-  list(data = tidy, notes = tidy_offence_by_sex_notes(raw@notes))
+  list(data = data, notes = tidy_by_sex_notes(raw@notes, stub, header, relabel))
+}
+
+symbol_to_na <- function(x) {
+  x[x %in% c("np", "na")] <- NA
+  x
 }
 
 # Note locations in the raw tables are header paths ("Offender rate /
 # 2016–17"), row labels ("04 Dangerous/negligent acts", "Total") and sex
 # block labels ("Persons"). Translate them to tidy column names and row
 # conditions.
-tidy_offence_by_sex_notes <- function(notes) {
+tidy_by_sex_notes <- function(notes, stub, header, relabel) {
   year_header <- " / ([0-9]{4})[–-][0-9]{2}$"
   year <- ifelse(
     grepl(year_header, notes$column),
@@ -70,13 +72,13 @@ tidy_offence_by_sex_notes <- function(notes) {
   tidy <- notes |>
     dplyr::mutate(
       new_column = dplyr::case_when(
-        column == "Principal offence" ~ "offence",
+        column == header ~ stub,
         startsWith(column, "Number") ~ "number",
         startsWith(column, "Offender rate") ~ "rate"
       ),
       new_row = dplyr::case_when(
         scope == "block" ~ sprintf('sex == "%s"', row),
-        scope == "row" ~ sprintf('offence == "%s"', sub("^[0-9]{2} ", "", row)),
+        scope == "row" ~ sprintf('%s == "%s"', stub, relabel(row)),
         !is.na(year) ~ paste("year ==", year)
       )
     )
@@ -88,6 +90,51 @@ tidy_offence_by_sex_notes <- function(notes) {
     dplyr::mutate(row = new_row, column = new_column) |>
     dplyr::select(id, text, scope, row, column) |>
     dplyr::distinct()
+}
+
+# Principal offence by sex (Tables 2, 7-14). Some states also have a
+# "Fare evasion" row, which has no division code.
+tidy_offence_by_sex <- function(raw) {
+  out <- tidy_by_sex(raw, "offence", "Principal offence", \(x) sub("^[0-9]{2} ", "", x))
+  # division codes are dropped by relabel(), so take them from the raw labels
+  labels <- unique(grep("^[0-9]{2} ", raw$x1, value = TRUE))
+  division <- setNames(substr(labels, 1, 2), sub("^[0-9]{2} ", "", labels))
+  out$data <- out$data |>
+    dplyr::mutate(division = unname(division[offence])) |>
+    dplyr::select(year, sex, division, offence, number, rate)
+  out
+}
+
+# Age by sex (Table 5). Only the finest age groups and the total (which
+# includes unknown age) are kept: the 10-17 and 18+ subtotals can be
+# summed from the groups, and the mean and median ages are dropped.
+age_levels <- c(
+  "10-14", "15-17", "18-19", "20-24", "25-29", "30-34", "35-39",
+  "40-44", "45-49", "50-54", "55-59", "60-64", "65+", "Total"
+)
+relabel_age <- function(x) {
+  x <- sub(" years and over$", "+", x)
+  x <- sub(" years$", "", x)
+  gsub("–", "-", x)
+}
+tidy_offenders_age <- function(raw) {
+  out <- tidy_by_sex(raw, "age", "Age", relabel_age)
+  data <- out$data |>
+    dplyr::filter(age %in% age_levels) |>
+    dplyr::mutate(age = factor(age, levels = age_levels)) |>
+    dplyr::select(year, sex, age, number, rate) |>
+    dplyr::arrange(sex, age, year)
+  stopifnot(!anyDuplicated(data[c("year", "sex", "age")]))
+  dropped <- grepl("^age == ", out$notes$row) &
+    !sub('^age == "(.*)"$', "\\1", out$notes$row) %in% age_levels
+  if (any(dropped)) {
+    stop("Notes refer to dropped age rows: ", toString(out$notes$row[dropped]))
+  }
+  # "na" was only used in the dropped mean and median rows
+  notes <- out$notes |>
+    dplyr::filter(!startsWith(text, "na = not applicable")) |>
+    dplyr::mutate(scope = note_scope(row, column))
+  abs_table(data, title = raw@title, source = raw@source, notes = notes)
 }
 
 # Scope from the tidy row condition and column
@@ -157,8 +204,10 @@ states <- c(
 state_tables <- offenders[paste("Table", 7:14)]
 stopifnot(purrr::map_lgl(seq_along(states), \(i) grepl(states[i], state_tables[[i]]@title)))
 
+offenders_age <- tidy_offenders_age(offenders[["Table 5"]])
+
 # Save as `offenders`; local() avoids overwriting the raw `offenders` list
 local({
   offenders <- tidy_offenders_by_state(state_tables, states)
-  usethis::use_data(offenders, overwrite = TRUE)
+  usethis::use_data(offenders, offenders_age, overwrite = TRUE)
 })
