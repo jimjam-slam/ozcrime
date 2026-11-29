@@ -19,10 +19,7 @@ if (!exists("offenders")) {
 # Returns the long data, with the row labels in column `stub` and passed
 # through `relabel()`, and the notes translated to the tidy columns.
 tidy_by_sex <- function(raw, stub, header, relabel = identity) {
-  measure <- tidyr::fill(
-    tibble::tibble(m = unlist(raw[1, -1])),
-    m
-  )$m
+  measure <- vctrs::vec_fill_missing(unlist(raw[1, -1]))
   measure <- ifelse(grepl("^Number", measure), "number", "rate")
   # first year of the financial year, e.g. "2008–09" -> 2008. Converted
   # before pivoting, as some headers use a hyphen rather than an en-dash.
@@ -30,7 +27,7 @@ tidy_by_sex <- function(raw, stub, header, relabel = identity) {
   names(raw) <- c("label", paste(measure, year, sep = "_"))
 
   body <- raw[-(1:2), ]
-  body <- body[seq_len(grep("^Total", body$label) |> max()), ]
+  body <- body[seq_len(max(grep("^Total", body$label))), ]
   is_sex <- is.na(body$label)
   body$sex <- ifelse(is_sex, body[[2]], NA)
   body <- tidyr::fill(body, sex)[!is_sex, ]
@@ -69,27 +66,20 @@ tidy_by_sex_notes <- function(notes, stub, header, relabel) {
     sub(paste0("^.*", year_header), "\\1", notes$column),
     NA
   )
-  tidy <- notes |>
+  notes |>
     dplyr::mutate(
-      new_column = dplyr::case_when(
-        column == header ~ stub,
-        startsWith(column, "Number") ~ "number",
-        startsWith(column, "Offender rate") ~ "rate"
-      ),
-      new_row = dplyr::case_when(
+      row = dplyr::case_when(
         scope == "block" ~ sprintf('sex == "%s"', row),
         scope == "row" ~ sprintf('%s == "%s"', stub, relabel(row)),
         !is.na(year) ~ paste("year ==", year)
+      ),
+      column = dplyr::case_when(
+        column == header ~ stub,
+        startsWith(column, "Number") ~ "number",
+        startsWith(column, "Offender rate") ~ "rate"
       )
-    )
-  untranslated <- tidy$scope != "table" & is.na(tidy$new_row) & is.na(tidy$new_column)
-  if (any(untranslated)) {
-    stop("Untranslated note locations: ", toString(unique(tidy$id[untranslated])))
-  }
-  tidy |>
-    dplyr::mutate(row = new_row, column = new_column) |>
-    dplyr::select(id, text, scope, row, column) |>
-    dplyr::distinct()
+    ) |>
+    finish_notes()
 }
 
 # Principal offence by sex (Tables 2, 7-14). Some states also have a
@@ -138,8 +128,7 @@ tidy_offenders_age <- function(raw) {
   }
   # "na" was only used in the dropped mean and median rows
   notes <- out$notes |>
-    dplyr::filter(!startsWith(text, "na = not applicable")) |>
-    dplyr::mutate(scope = note_scope(row, column))
+    dplyr::filter(!startsWith(text, "na = not applicable"))
   abs_table(data, title = raw@title, source = raw@source, notes = notes)
 }
 
@@ -176,26 +165,20 @@ tidy_offence_by_age <- function(raw, value) {
 # Unlettered table notes in the rates table describe the rates.
 tidy_offence_by_age_notes <- function(notes, value) {
   age <- relabel_age(sub("^.* / ", "", notes$column))
-  tidy <- notes |>
+  notes |>
     dplyr::mutate(
-      new_column = dplyr::case_when(
+      column = dplyr::case_when(
         column == "Principal offence" ~ "offence",
         value == "rate" & scope == "table" & startsWith(text, "Rate per") ~ "rate"
       ),
-      new_row = dplyr::case_when(
+      row = dplyr::case_when(
         scope == "row" ~ sprintf('offence == "%s"', relabel_offence(row)),
         scope == "block" ~ paste("year ==", substr(row, 1, 4)),
-        scope == "column" & is.na(new_column) & age %in% age_levels ~
+        scope == "column" & is.na(column) & age %in% age_levels ~
           sprintf('age == "%s"', age)
       )
-    )
-  untranslated <- tidy$scope != "table" & is.na(tidy$new_row) & is.na(tidy$new_column)
-  if (any(untranslated)) {
-    stop("Untranslated (or dropped) note locations: ", toString(unique(tidy$id[untranslated])))
-  }
-  tidy |>
-    dplyr::mutate(row = new_row, column = new_column) |>
-    dplyr::select(id, text, row, column)
+    ) |>
+    finish_notes()
 }
 
 tidy_offenders_age_offence <- function(counts, rates) {
@@ -214,10 +197,7 @@ tidy_offenders_age_offence <- function(counts, rates) {
     ) |>
     dplyr::arrange(age, division, offence, year)
   # Both tables have the same lettered notes
-  notes <- dplyr::bind_rows(n$notes, r$notes) |>
-    dplyr::distinct() |>
-    dplyr::mutate(scope = note_scope(row, column)) |>
-    dplyr::select(id, text, scope, row, column)
+  notes <- dplyr::distinct(dplyr::bind_rows(n$notes, r$notes))
   abs_table(
     data,
     title = "Tables 3-4 Offenders and offender rate, Principal offence by age, 2023–24 to 2024–25",
@@ -236,6 +216,20 @@ note_scope <- function(row, column) {
   )
 }
 
+# Last step of translating notes: `row` and `column` now hold the tidy
+# locations, `scope` still the raw one. A located note that lost both its row
+# and column was not translated (or refers to a dropped row or column).
+finish_notes <- function(notes) {
+  lost <- notes$scope != "table" & is.na(notes$row) & is.na(notes$column)
+  if (any(lost)) {
+    stop("Untranslated note locations: ", toString(unique(notes$id[lost])))
+  }
+  notes |>
+    dplyr::mutate(scope = note_scope(row, column)) |>
+    dplyr::select(id, text, scope, row, column) |>
+    dplyr::distinct()
+}
+
 # Stack the state tables ------------------------------------------------------
 
 # Notes found (with the same text and location) in every state table are kept
@@ -244,16 +238,16 @@ note_scope <- function(row, column) {
 # letters are reused between tables, so state-specific ids are prefixed with
 # the state abbreviation ("Vic-d"); unlettered ones get the abbreviation alone.
 tidy_offenders_by_state <- function(tables, states) {
-  tidied <- purrr::map(tables, tidy_offence_by_sex)
-  data <- purrr::map2(tidied, states, \(t, s) dplyr::mutate(t$data, state = s)) |>
-    dplyr::bind_rows() |>
+  tidied <- purrr::set_names(purrr::map(tables, tidy_offence_by_sex), states)
+  data <- purrr::map(tidied, "data") |>
+    purrr::list_rbind(names_to = "state") |>
     dplyr::mutate(state = factor(state, levels = states)) |>
     dplyr::select(year, state, sex, division, offence, number, rate) |>
     dplyr::arrange(state, sex, division, offence, year)
   stopifnot(!anyDuplicated(data[c("year", "state", "sex", "offence")]))
 
-  notes <- purrr::map2(tidied, states, \(t, s) dplyr::mutate(t$notes, state = s)) |>
-    dplyr::bind_rows() |>
+  notes <- purrr::map(tidied, "notes") |>
+    purrr::list_rbind(names_to = "state") |>
     dplyr::mutate(
       common = dplyr::n_distinct(state) == length(states),
       common_id = id[!is.na(id)][1],
@@ -295,7 +289,7 @@ states <- c(
 )
 state_abbrev <- setNames(c("NSW", "Vic", "Qld", "SA", "WA", "Tas", "NT", "ACT"), states)
 state_tables <- offenders[paste("Table", 7:14)]
-stopifnot(purrr::map_lgl(seq_along(states), \(i) grepl(states[i], state_tables[[i]]@title)))
+stopifnot(purrr::map2_lgl(states, state_tables, \(s, t) grepl(s, t@title)))
 
 offenders_age <- tidy_offenders_age(offenders[["Table 5"]])
 offenders_age_offence <- tidy_offenders_age_offence(

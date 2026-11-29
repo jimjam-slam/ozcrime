@@ -119,20 +119,21 @@ S7::method(print, abs_table) <- function(x, ..., show_notes = FALSE) {
   data <- tibble::new_tibble(unclass(x)[names(x)])
   notes <- x@notes
   title <- x@title
-  if (show_notes && nrow(notes) > 0) {
+  show_notes <- show_notes && nrow(notes) > 0
+  if (show_notes) {
     title <- paste0(title, markers(notes$id[notes$scope == "table"]))
     data <- add_markers(data, notes)
   }
-  if (!is.na(x@title)) {
+  if (!is.na(title)) {
     cat(title, "\n", sep = "")
   }
   print(data, ...)
-  if (show_notes && nrow(notes) > 0) {
+  if (show_notes) {
     notes <- notes[!duplicated(notes[c("id", "text")]), ]
     label <- ifelse(is.na(notes$id), "", paste0("(", notes$id, ") "))
     cat("\n")
-    for (i in seq_len(nrow(notes))) {
-      cat(strwrap(paste0(label[i], notes$text[i]), exdent = 4), sep = "\n")
+    for (note in paste0(label, notes$text)) {
+      cat(strwrap(note, exdent = 4), sep = "\n")
     }
   }
   invisible(x)
@@ -140,8 +141,7 @@ S7::method(print, abs_table) <- function(x, ..., show_notes = FALSE) {
 
 # "(a)(b)" from c("a", "b"), ignoring missing and repeated ids
 markers <- function(id) {
-  id <- unique(id[!is.na(id)])
-  paste0(if (length(id) > 0) "(", id, if (length(id) > 0) ")", collapse = "")
+  paste(sprintf("(%s)", unique(id[!is.na(id)])), collapse = "")
 }
 
 # Add markers to the names of columns with column-wide notes, and a `notes`
@@ -149,8 +149,9 @@ markers <- function(id) {
 # condition or column no longer exists (e.g. after select()) are skipped.
 add_markers <- function(data, notes) {
   notes <- notes[!is.na(notes$id), ]
-  on_rows <- notes[!is.na(notes$row) & notes$scope != "table", ]
-  on_rows <- on_rows[is.na(on_rows$column) | on_rows$column %in% names(data), ]
+  on_rows <- notes[
+    !is.na(notes$row) & (is.na(notes$column) | notes$column %in% names(data)),
+  ]
   row_ids <- vector("list", nrow(data))
   for (i in seq_len(nrow(on_rows))) {
     hit <- tryCatch(
@@ -163,12 +164,9 @@ add_markers <- function(data, notes) {
     }
   }
   on_cols <- notes[notes$scope == "column" & notes$column %in% names(data), ]
-  new_names <- names(data)
-  for (col in unique(on_cols$column)) {
-    j <- match(col, names(data))
-    new_names[j] <- paste0(col, markers(on_cols$id[on_cols$column == col]))
-  }
-  names(data) <- new_names
+  col_ids <- split(on_cols$id, on_cols$column)
+  j <- match(names(col_ids), names(data))
+  names(data)[j] <- paste0(names(col_ids), vapply(col_ids, markers, character(1)))
   if (any(lengths(row_ids) > 0)) {
     data[[if ("notes" %in% names(data)) ".notes" else "notes"]] <-
       vapply(row_ids, markers, character(1))
