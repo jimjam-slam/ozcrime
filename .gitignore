@@ -9,3 +9,5 @@ data-raw/offenders
 data-raw/victims
 .DS_Store
 tasks/
+
+data-raw/**/~$*.xlsx
