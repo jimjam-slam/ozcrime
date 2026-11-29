@@ -37,6 +37,10 @@
 #'
 #' The footnotes of the source tables are stored with the data, together
 #' with the rows and columns each applies to: see `show_notes(offenders)`.
+#' Notes that apply to one state only have ids starting with the state's
+#' abbreviation, e.g. `"Vic-d"` for footnote (d) of the Victorian table, or
+#' just `"Tas"` for an unlettered Tasmanian note. Use
+#' `print(offenders, show_notes = TRUE)` to see the markers in the data.
 #' Several record breaks in series for individual states.
 #'
 #' @source Australian Bureau of Statistics, *Recorded Crime - Offenders,

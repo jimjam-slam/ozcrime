@@ -150,9 +150,10 @@ note_scope <- function(row, column) {
 # Stack the state tables ------------------------------------------------------
 
 # Notes found (with the same text and location) in every state table are kept
-# once; the rest are restricted to their state by adding `state == "..."` to
-# the row condition. Footnote letters differ between tables, so a merged note
-# keeps its id only if it is the same in all of them.
+# once, with the letter used in the first (NSW) table; the rest are restricted
+# to their state by adding `state == "..."` to the row condition. Footnote
+# letters are reused between tables, so state-specific ids are prefixed with
+# the state abbreviation ("Vic-d"); unlettered ones get the abbreviation alone.
 tidy_offenders_by_state <- function(tables, states) {
   tidied <- purrr::map(tables, tidy_offence_by_sex)
   data <- purrr::map2(tidied, states, \(t, s) dplyr::mutate(t$data, state = s)) |>
@@ -166,15 +167,17 @@ tidy_offenders_by_state <- function(tables, states) {
     dplyr::bind_rows() |>
     dplyr::mutate(
       common = dplyr::n_distinct(state) == length(states),
-      id = if (dplyr::n_distinct(id) == 1) id else NA_character_,
+      common_id = id[!is.na(id)][1],
       .by = c(text, row, column)
     )
   common <- notes |>
     dplyr::filter(common) |>
-    dplyr::distinct(id, text, row, column)
+    dplyr::distinct(id = common_id, text, row, column)
   specific <- notes |>
     dplyr::filter(!common) |>
     dplyr::mutate(
+      abbrev = state_abbrev[state],
+      id = dplyr::if_else(is.na(id), abbrev, paste0(abbrev, "-", id)),
       state_cond = sprintf('state == "%s"', state),
       row = dplyr::if_else(is.na(row), state_cond, paste(state_cond, "&", row))
     ) |>
@@ -201,6 +204,7 @@ states <- c(
   "Northern Territory",
   "Australian Capital Territory"
 )
+state_abbrev <- setNames(c("NSW", "Vic", "Qld", "SA", "WA", "Tas", "NT", "ACT"), states)
 state_tables <- offenders[paste("Table", 7:14)]
 stopifnot(purrr::map_lgl(seq_along(states), \(i) grepl(states[i], state_tables[[i]]@title)))
 
