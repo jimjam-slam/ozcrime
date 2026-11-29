@@ -5,7 +5,7 @@
 \alias{offenders}
 \title{Offenders by principal offence and sex, Australia}
 \format{
-A tibble with 816 rows and 6 columns:
+An \link{abs_table} (a tibble) with 816 rows and 6 columns:
 \describe{
 \item{year}{Integer giving the first calendar year of the financial
 year (1 July to 30 June), e.g. \code{2008} for 2008-09.}
@@ -39,23 +39,12 @@ An offender is counted once per year, against their most serious
 (principal) offence, however many offences they were proceeded against
 for in that year.
 
-Notes from the source table:
-\itemize{
-\item Cells have been randomly adjusted to avoid releasing confidential data,
-so components may not sum to totals.
-\item Excludes ANZSOC division 14 (traffic and vehicle regulatory offences),
-subdivision 041 (dangerous or negligent operation of a vehicle) and
-group 1523 (breach of bail).
-\item Theft includes fare evasion from 2008-09 to 2013-14, but excludes it
-from 2013-14 onwards.
-\item The total includes offenders with an unknown principal offence, or for
-whom a principal offence could not be determined, and fare evasion.
-It is therefore larger than the sum of the divisions.
-\item Rates for 2016-17 to 2020-21 have been revised.
-}
+The footnotes of the source table are stored with the data, together with
+the rows and columns each applies to: see \code{show_notes(offenders)}.
 }
 \examples{
 offenders
+show_notes(offenders)
 subset(offenders, sex == "Persons" & offence == "Total")
 }
 \keyword{datasets}
