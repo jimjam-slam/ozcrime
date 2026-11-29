@@ -36,6 +36,9 @@
 #' with the rows and columns each applies to: see
 #' `show_notes(offenders_age_offence)`.
 #'
+#' @seealso [show_notes()] for the footnotes, and [abs_table] for the class.
+#' @family offenders datasets
+#'
 #' @source Australian Bureau of Statistics, *Recorded Crime - Offenders,
 #'   2024-25*, Tables 3 and 4 (data cube "1. Offenders, Australia").
 #'   <https://www.abs.gov.au/statistics/people/crime-and-justice/recorded-crime-offenders/2024-25>
