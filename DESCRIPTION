@@ -1,10 +1,29 @@
 Package: ozcrime
-Title: What the Package Does (One Line, Title Case)
+Title: Tidy Australian Crime Data
 Version: 0.0.0.9000
-Authors@R: 
+Authors@R: c(
+    person("James", "Goldie", role = "aut",
+           comment = c(ORCID = "https://orcid.org/0000-0002-5024-6207")),
+    person("Ben", "Harrap", role = "aut",
+           comment = c(ORCID = "https://orcid.org/0000-0002-0889-6214")),
+    person("Rob", "Hyndman", role = "aut",
+           comment = c(ORCID = "https://orcid.org/0000-0002-2140-5352")),
+    person("Fonti", "Kar", role = "aut",
+           comment = c(ORCID = "https://orcid.org/0000-0002-2760-3974")),
+    person("Michael", "Lydeamore", role = "aut",
+           comment = c(ORCID = "https://orcid.org/0000-0001-6515-827X")),
+    person("Jesper", "Sidhu", role = "aut"),
     person("Nicholas", "Tierney", , "nicholas.tierney@gmail.com", role = c("aut", "cre"),
            comment = c(ORCID = "https://orcid.org/0000-0003-1460-8722"))
-Description: What the package does (one paragraph).
+  )
+Description: Tidy datasets of Australian crime statistics
+    from the Australian Bureau of Statistics (ABS) publication
+    'Recorded Crime - Offenders', with offender counts and rates
+    by principal offence, sex, age and state or territory. The
+    datasets are tibbles that keep the title, source and footnotes
+    of the original ABS tables. Also includes lookup tables for
+    the Australian and New Zealand Standard Offence Classification
+    (ANZSOC), 2011 and 2023, with concordances between them.
 License: MIT + file LICENSE
 Config/roxygen2/version: 8.1.1
 Encoding: UTF-8
