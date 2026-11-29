@@ -28,15 +28,15 @@ test_that("abs_table is a tibble with properties", {
 
 test_that("class and notes survive dplyr verbs", {
   x <- example_table()
-  for (y in list(
+  for (res in list(
     dplyr::filter(x, y > 1),
     dplyr::mutate(x, z = y * 2),
     dplyr::select(x, g),
     dplyr::arrange(x, dplyr::desc(y)),
     x[1, ]
   )) {
-    expect_true(S7::S7_inherits(y, abs_table))
-    expect_identical(show_notes(y), example_notes())
+    expect_true(S7::S7_inherits(res, abs_table))
+    expect_identical(show_notes(res), example_notes())
   }
 })
 
